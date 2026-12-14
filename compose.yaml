@@ -61,7 +61,7 @@ services:
       - backend
 
   evolution:
-    image: evoapicloud/evolution-api:v2.3.7
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: domo-evolution
     restart: unless-stopped
     depends_on:
