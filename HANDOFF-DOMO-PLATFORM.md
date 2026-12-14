@@ -555,7 +555,7 @@ Este teste confirma que uma execução ponta a ponta do canal WhatsApp público 
 - Portanto, o teste real bem-sucedido não encerra a investigação dos timeouts nem comprova que a lentidão foi eliminada.
 - Foi identificado um risco no Code Node `Preparar atendimento`: a chave de deduplicação é gravada em `processedMessages` antes da chamada à API. Se a chamada falhar, uma nova entrega da mesma mensagem pode ser descartada como duplicada durante a janela de 15 minutos. A lógica não foi alterada; corrigir somente após revisar e testar o fluxo de estados/retry.
 
-### Próximos passos antes de qualquer deploy
+### Pendências independentes da entrega de observabilidade
 
 1. Investigar no servidor/API a causa interna de `customer_service_query_failed` e dos timeouts de aproximadamente 20 segundos, sem presumir que a disponibilidade de `/api/tags` comprova inferência saudável.
 2. Obter uma execução real correlacionada no n8n para identificar a origem do `Bad request`.
@@ -569,10 +569,12 @@ Este teste confirma que uma execução ponta a ponta do canal WhatsApp público 
 
 ## 25. Observabilidade de falhas do atendimento público — 2026-12-14
 
-### Implementação preparada
+### Implementação integrada à main
 
-- Branch: `fix/customer-service-error-observability`.
-- Arquivo alterado: `apps/api/src/server.ts`.
+- PR: [#4 — Melhora o diagnóstico das falhas do atendimento público](https://github.com/prmoraws/domo-platform/pull/4), integrado por squash em 14/12/2026.
+- Commit de integração na `main`: `101cf97ff288407a2f3407e5022d5d5c80d67494`.
+- Arquivo de aplicação: `apps/api/src/server.ts`; documentação: `HANDOFF-DOMO-PLATFORM.md`.
+- Validação local concluída antes do merge: 116 testes aprovados; `npm run typecheck`, `npm run build` e `git diff --check origin/main...HEAD` sem erros.
 - O catch de `POST /internal/customer-service/query` agora registra:
   - `durationMs`: duração total da tentativa que falhou;
   - `errorType`: `timeout`, `rate_limit`, `provider_http_error`, `network_error` ou `provider_or_agent_error`;
@@ -592,13 +594,15 @@ Este teste confirma que uma execução ponta a ponta do canal WhatsApp público 
 - Também houve falhas rápidas; a classificação detalhada agora permitirá separar timeout, HTTP 429/cota, erros HTTP e rede.
 - Fluxos determinísticos e de coleta de solicitação continuam respondendo em poucos milissegundos.
 
-### Próximos passos obrigatórios
+### Situação e única etapa restante desta entrega
 
-1. Executar `npm test`, `npm run typecheck`, `npm run build` em `apps/api`.
-2. Executar `git diff --check`.
-3. Revisar os novos campos dos logs e confirmar que nenhum segredo ou dado pessoal é exposto.
-4. Somente após validação, integrar a branch e planejar implantação controlada.
-5. Após implantação, observar logs de falhas reais; não gerar chamadas de teste repetidas ao Gemini devido à cota gratuita.
-6. Não alterar o timeout nem trocar o modelo até obter evidências classificadas.
+- Revisão do código, testes, typecheck, build e verificação de whitespace concluídos.
+- PR #4 integrado à `main`; não é necessário outro commit de aplicação para esta entrega.
+- A alteração **ainda não foi implantada** no servidor Oracle.
+- **Pendente exclusivamente:** implantação controlada no servidor Oracle e verificação dos logs após a subida.
+- Até essa etapa, não executar deploy, reiniciar containers ou alterar produção.
+- Na implantação, preservar volumes e dados; não executar `docker compose down`, não recriar serviços sem necessidade e não tocar na Agenda, Evolution, n8n, workflows, credenciais ou sessões WhatsApp.
+- Após a implantação, observar falhas reais classificadas; evitar chamadas de teste repetidas ao Gemini por causa da cota gratuita.
+- Não alterar timeout nem modelo até haver evidências classificadas.
 
-**Estado:** alteração de código preparada em branch separada; ainda não implantada em produção. O atendimento WhatsApp existente permanece sem alterações.
+**Estado:** código e documentação integrados à `main`; produção permanece inalterada. A única etapa pendente desta entrega é a implantação no servidor Oracle.
