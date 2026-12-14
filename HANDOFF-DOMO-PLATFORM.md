@@ -1,6 +1,6 @@
 # HANDOFF TÉCNICO — DOMO PLATFORM
 
-**Documento canônico. Atualizado em 2026-09-07.**
+**Documento canônico. Atualizado em 2026-12-14.**
 
 Repositório: `prmoraws/domo-platform`  
 Branch de produção: `main`
@@ -517,3 +517,51 @@ Uma mudança só está pronta quando:
 ## 23. Prompt para outro agente de IA
 
 > Leia integralmente `HANDOFF-DOMO-PLATFORM.md` e a documentação em `docs/`. Este sistema está em uso real. Não misture o agente administrativo com os atendimentos públicos. Preserve workflow 20 `VAhyWtgWl6kzU8gL`, webhookId `5a44db51-36ba-440d-878b-fb01678a921b` e workflow Telegram operacional `DOMO30TELEGRAM01`. O Telegram usa `https://domo-n8n.tailbd3b60.ts.net/` via Tailscale Funnel e n8n 2.33.4 exige `N8N_WEBHOOK_URL`. O DOMO possui recovery automático próprio e jamais deve tocar em `~/agenda`. Antes de alterações, rode `git status --short`; depois, teste, typecheck, build, `git diff --check`, deploy controlado e validação ponta a ponta. Nunca exponha segredos.
+
+
+## 24. Estado operacional — investigação WhatsApp (2026-12-14)
+
+### Alterações operacionais confirmadas
+
+- Evolution API foi atualizada e recriada para `evoapicloud/evolution-api:v2.3.8`.
+- Inicialização da versão 2.3.8 concluiu as migrações PostgreSQL sem migrações pendentes.
+- Consulta ao banco da Evolution mostrou `domo-atendimento = open` e `domo-assistente = close`.
+- Containers PostgreSQL e Redis da Evolution estavam saudáveis no momento da verificação.
+- Ollama permaneceu ativo com imagem `ollama/ollama:0.32.6`.
+- A chamada de `$OLLAMA_URL/api/tags` executada de dentro de `domo-api` respondeu com sucesso e listou o modelo `qwen3.5:4b` (4.7B, Q4_K_M).
+- Os logs do container Ollama não apresentaram novas linhas no intervalo de 30 minutos consultado.
+
+### Teste real de WhatsApp
+
+Em 14/12/2026, uma mensagem enviada de outro número para o WhatsApp público recebeu resposta:
+
+- Entrada: “Olá, gostaria de saber como funciona o atendimento da UNP.”
+- Resposta: “Claro. Vou registrar o seu pedido para a equipe pastoral da UNP. Qual é o seu nome?”
+
+Este teste confirma que uma execução ponta a ponta do canal WhatsApp público voltou a responder. Ele não comprova, isoladamente, que a latência está normalizada nem que o modelo Qwen foi acionado; a resposta pode ter sido produzida pelas regras determinísticas.
+
+### Configuração efetiva do workflow 20
+
+- O workflow `DOMO - 20 - Atendimento WhatsApp` usa explicitamente a instância `domo-atendimento` no Code Node `Preparar atendimento` e no endpoint de envio `/message/sendText/domo-atendimento`.
+- O ambiente do container n8n também contém `DOMO_WHATSAPP_INSTANCE_NAME=domo-assistente`, mas essa variável não é a referência usada pelo workflow 20 analisado.
+- Não alterar essa variável nem reabrir `domo-assistente` sem rastrear os demais consumidores.
+- O webhook do workflow 20 recebeu eventos da Evolution em `/webhook/domo-atendimento-inbound`. Mensagens próprias (`fromMe=true`) são corretamente ignoradas e não servem como teste de entrada externa.
+
+### Falhas intermitentes ainda não resolvidas
+
+- Logs da API mostraram chamadas a `POST /internal/customer-service/query` com falhas `customer_service_query_failed` após aproximadamente 20.000 ms; também houve falhas com duração próxima de 7 segundos.
+- Outras chamadas foram concluídas com sucesso pelo provedor determinístico em poucos milissegundos.
+- Os logs do n8n registraram `Bad request - please check your parameters`, ainda sem correlação conclusiva com um nó específico.
+- Portanto, o teste real bem-sucedido não encerra a investigação dos timeouts nem comprova que a lentidão foi eliminada.
+- Foi identificado um risco no Code Node `Preparar atendimento`: a chave de deduplicação é gravada em `processedMessages` antes da chamada à API. Se a chamada falhar, uma nova entrega da mesma mensagem pode ser descartada como duplicada durante a janela de 15 minutos. A lógica não foi alterada; corrigir somente após revisar e testar o fluxo de estados/retry.
+
+### Próximos passos antes de qualquer deploy
+
+1. Investigar no servidor/API a causa interna de `customer_service_query_failed` e dos timeouts de aproximadamente 20 segundos, sem presumir que a disponibilidade de `/api/tags` comprova inferência saudável.
+2. Obter uma execução real correlacionada no n8n para identificar a origem do `Bad request`.
+3. Validar continuidade de sessão com uma segunda mensagem na mesma conversa.
+4. Revisar a deduplicação para que falhas transitórias não descartem mensagens, com teste de regressão antes de alterar o workflow.
+5. Não alterar credenciais, sessões/QR Code, workflows ou o projeto separado Agenda durante o diagnóstico.
+6. Não considerar o incidente encerrado até repetir testes inbound, confirmar resposta e medir latência.
+
+**Escopo desta atualização:** documentação e registro do estado observado. Nenhum workflow, credencial, código da API, container da Agenda ou configuração de produção foi alterado nesta etapa.
