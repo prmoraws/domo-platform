@@ -394,10 +394,10 @@ const getCustomerServiceFailureDetails = (error: unknown) => {
     'code' in cause && typeof cause.code === 'string'
       ? cause.code
       : undefined;
-  const httpStatus = rawMessage.match(/HTTP (\\d{3})/)?.[1];
+  const httpStatus = rawMessage.match(/HTTP (\d{3})/)?.[1];
   const safeMessage = rawMessage
-    .replace(/https?:\\/\\/[^\\s]+/gi, '[URL ocultada]')
-    .replace(/([?&](?:key|token|authorization)=)[^&\\s]+/gi, '$1[REDACTED]')
+    .replace(/https?:\/\/[^\s]+/gi, '[URL ocultada]')
+    .replace(/([?&](?:key|token|authorization)=)[^&\s]+/gi, '$1[REDACTED]')
     .slice(0, 300);
 
   let errorType = 'provider_or_agent_error';
