@@ -381,6 +381,45 @@ app.post<{
 );
 
 
+const getCustomerServiceFailureDetails = (error: unknown) => {
+  const errorName =
+    error instanceof Error ? error.name : 'UnknownError';
+  const rawMessage =
+    error instanceof Error ? error.message : 'Erro desconhecido';
+  const cause = error instanceof Error
+    ? (error as Error & { cause?: unknown }).cause
+    : undefined;
+  const causeCode =
+    typeof cause === 'object' && cause !== null &&
+    'code' in cause && typeof cause.code === 'string'
+      ? cause.code
+      : undefined;
+  const httpStatus = rawMessage.match(/HTTP (\d{3})/)?.[1];
+  const safeMessage = rawMessage
+    .replace(/https?:\/\/[^\s]+/gi, '[URL ocultada]')
+    .replace(/([?&](?:key|token|authorization)=)[^&\s]+/gi, '$1[REDACTED]')
+    .slice(0, 300);
+
+  let errorType = 'provider_or_agent_error';
+  if (errorName === 'AbortError') {
+    errorType = 'timeout';
+  } else if (httpStatus === '429') {
+    errorType = 'rate_limit';
+  } else if (httpStatus) {
+    errorType = 'provider_http_error';
+  } else if (causeCode) {
+    errorType = 'network_error';
+  }
+
+  return {
+    errorType,
+    errorName,
+    ...(httpStatus ? { httpStatus: Number(httpStatus) } : {}),
+    ...(causeCode ? { causeCode } : {}),
+    errorMessage: safeMessage,
+  };
+};
+
 interface CustomerServiceQueryBody {
   message?: unknown;
   firstInteraction?: unknown;
@@ -438,6 +477,8 @@ app.post<{
           text: item.text.slice(0, 2000),
         }));
     }
+
+    const customerServiceStartedAt = Date.now();
 
     try {
       const customerServiceInput: CustomerServiceAgentInput = {
@@ -507,6 +548,8 @@ app.post<{
         {
           event: 'customer_service_query_failed',
           requestId: request.id,
+          durationMs: Date.now() - customerServiceStartedAt,
+          ...getCustomerServiceFailureDetails(error),
           successful: false,
         },
         'Atendimento virtual indisponível',

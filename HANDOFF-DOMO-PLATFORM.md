@@ -565,3 +565,40 @@ Este teste confirma que uma execução ponta a ponta do canal WhatsApp público 
 6. Não considerar o incidente encerrado até repetir testes inbound, confirmar resposta e medir latência.
 
 **Escopo desta atualização:** documentação e registro do estado observado. Nenhum workflow, credencial, código da API, container da Agenda ou configuração de produção foi alterado nesta etapa.
+
+
+## 25. Observabilidade de falhas do atendimento público — 2026-12-14
+
+### Implementação preparada
+
+- Branch: `fix/customer-service-error-observability`.
+- Arquivo alterado: `apps/api/src/server.ts`.
+- O catch de `POST /internal/customer-service/query` agora registra:
+  - `durationMs`: duração total da tentativa que falhou;
+  - `errorType`: `timeout`, `rate_limit`, `provider_http_error`, `network_error` ou `provider_or_agent_error`;
+  - `errorName`, `httpStatus` quando identificável e `causeCode` quando disponível;
+  - `errorMessage` sanitizada e limitada a 300 caracteres.
+- URLs são ocultadas e valores de parâmetros sensíveis como `key`, `token` e `authorization` são mascarados.
+- Não são registrados stack traces, corpos brutos do provedor, prompts, histórico, mensagens do usuário ou chaves.
+- A resposta pública de fallback permanece inalterada: HTTP 200, `temporarily_unavailable`, `retryable: true`, resposta vazia e `silent: true`.
+- Nenhum timeout, modelo, prompt, regra determinística, workflow, credencial ou container foi alterado.
+- A implementação não realiza chamadas adicionais ao Gemini e não consome cota.
+
+### Evidências do diagnóstico
+
+- Chamada isolada ao Gemini com `gemini-3.5-flash`: HTTP 200 e resposta textual em 14,48 segundos, com limite de 60 segundos.
+- O teste inicial com apenas 16 tokens retornou `MAX_TOKENS` e conteúdo vazio; não deve ser interpretado como falha de autenticação.
+- Logs anteriores registraram várias falhas próximas de 20.000 ms, compatíveis com o timeout de 20 segundos do agente.
+- Também houve falhas rápidas; a classificação detalhada agora permitirá separar timeout, HTTP 429/cota, erros HTTP e rede.
+- Fluxos determinísticos e de coleta de solicitação continuam respondendo em poucos milissegundos.
+
+### Próximos passos obrigatórios
+
+1. Executar `npm test`, `npm run typecheck`, `npm run build` em `apps/api`.
+2. Executar `git diff --check`.
+3. Revisar os novos campos dos logs e confirmar que nenhum segredo ou dado pessoal é exposto.
+4. Somente após validação, integrar a branch e planejar implantação controlada.
+5. Após implantação, observar logs de falhas reais; não gerar chamadas de teste repetidas ao Gemini devido à cota gratuita.
+6. Não alterar o timeout nem trocar o modelo até obter evidências classificadas.
+
+**Estado:** alteração de código preparada em branch separada; ainda não implantada em produção. O atendimento WhatsApp existente permanece sem alterações.
